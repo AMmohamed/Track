@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b1f24">
+<meta name="description" content="Pauses et temps de conduite, échéances des papiers et conseils mécanique pour chauffeurs poids lourds.">
+<title>Track – chauffeurs PL</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+  :root { --bg:#1b1f24; --bg2:#262b32; --panel:#2f353d; --ink:#f3f4f6; --muted:#a7adb5; --gold:#f5b301; --ok:#3fbf6f; --warn:#f59e0b; --bad:#ef4444; --blue:#3b82f6; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; background:var(--bg); color:var(--ink); font-family:system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { min-height:100vh; padding-bottom:calc(76px + env(safe-area-inset-bottom)); }
+  header { display:flex; justify-content:space-between; align-items:center; padding:14px 16px 6px; max-width:720px; margin:0 auto; }
+  header h1 { font-size:24px; margin:0; letter-spacing:1px; } header h1 span { color:var(--gold); }
+  .screen { display:none; max-width:720px; margin:0 auto; padding:8px 16px 16px; }
+  .screen.on { display:block; }
+  h2 { font-size:18px; margin:10px 0; }
+  .panel { background:var(--panel); border-radius:14px; padding:14px; margin-bottom:12px; }
+  .hint { font-size:13px; color:var(--muted); }
+  button { font:inherit; border:0; border-radius:12px; padding:12px 14px; cursor:pointer; background:var(--gold); color:#1b1f24; font-weight:700; }
+  button.ghost { background:rgba(255,255,255,.1); color:var(--ink); font-weight:600; }
+  button.small { padding:6px 10px; font-size:13px; border-radius:9px; }
+  button:disabled { opacity:.4; cursor:default; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  label { display:block; font-size:13px; color:var(--muted); margin:8px 0 4px; }
+  input, select { width:100%; padding:12px; border-radius:10px; border:0; font-size:16px; background:#fff; color:#111; }
+  /* Activités */
+  .acts { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .act { padding:18px 10px; font-size:17px; border-radius:14px; background:var(--bg2); color:var(--ink); border:2px solid transparent; display:flex; flex-direction:column; align-items:center; gap:4px; }
+  .act .ic { font-size:28px; }
+  .act.sel { border-color:var(--gold); background:rgba(245,179,1,.15); }
+  .act[data-t=conduite].sel { border-color:var(--blue); background:rgba(59,130,246,.18); }
+  .act[data-t=pause].sel, .act[data-t=repos].sel { border-color:var(--ok); background:rgba(63,191,111,.15); }
+  .big { font-size:48px; font-weight:800; font-variant-numeric:tabular-nums; letter-spacing:1px; line-height:1.1; }
+  .bar { height:10px; border-radius:6px; background:rgba(255,255,255,.1); overflow:hidden; margin:6px 0 2px; }
+  .bar > i { display:block; height:100%; background:var(--ok); border-radius:6px; transition:width .4s; }
+  .bar.warn > i { background:var(--warn); } .bar.bad > i { background:var(--bad); }
+  .stat { display:flex; justify-content:space-between; align-items:baseline; margin-top:10px; font-size:15px; }
+  .stat b { font-variant-numeric:tabular-nums; }
+  .status { font-size:14px; color:var(--muted); margin-bottom:4px; }
+  .status b { color:var(--ink); }
+  .banner { border-radius:12px; padding:10px 12px; margin-bottom:12px; font-weight:600; display:none; }
+  .banner.on { display:block; } .banner.warn { background:rgba(245,158,11,.2); color:#fcd34d; } .banner.bad { background:rgba(239,68,68,.22); color:#fca5a5; } .banner.ok { background:rgba(63,191,111,.2); color:#86efac; }
+  .hist { list-style:none; padding:0; margin:0; font-size:14px; }
+  .hist li { display:flex; justify-content:space-between; padding:7px 0; border-bottom:1px solid rgba(255,255,255,.06); }
+  /* Papiers */
+  .doc { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:12px; border-radius:12px; background:var(--bg2); margin-bottom:8px; border-left:5px solid var(--ok); }
+  .doc.warn { border-left-color:var(--warn); } .doc.bad { border-left-color:var(--bad); }
+  .doc .nm { font-weight:600; } .doc .dt { font-size:13px; color:var(--muted); }
+  .pill { font-size:12px; padding:3px 9px; border-radius:20px; background:rgba(255,255,255,.1); white-space:nowrap; }
+  .doc.warn .pill { background:rgba(245,158,11,.25); } .doc.bad .pill { background:rgba(239,68,68,.3); }
+  /* Conseils */
+  .chips { display:flex; gap:6px; overflow-x:auto; padding-bottom:6px; margin-bottom:6px; }
+  .chips button { white-space:nowrap; background:rgba(255,255,255,.1); color:var(--ink); font-weight:600; padding:8px 12px; font-size:14px; }
+  .chips button.sel { background:var(--gold); color:#1b1f24; }
+  details.tip { background:var(--bg2); border-radius:12px; padding:12px; margin-bottom:8px; }
+  details.tip summary { font-weight:600; cursor:pointer; list-style:none; } details.tip summary::-webkit-details-marker { display:none; }
+  details.tip summary small { display:block; color:var(--gold); font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:1px; }
+  details.tip p { margin:8px 0 0; line-height:1.45; color:#dfe2e6; }
+  .check { display:flex; gap:10px; align-items:center; padding:9px 0; border-bottom:1px solid rgba(255,255,255,.06); font-size:15px; }
+  .check input { width:22px; height:22px; flex:none; }
+  /* Navigation */
+  nav { position:fixed; bottom:0; left:0; right:0; background:#14171b; display:flex; justify-content:center; padding-bottom:env(safe-area-inset-bottom); border-top:1px solid rgba(255,255,255,.08); }
+  nav button { flex:1; max-width:180px; background:none; color:var(--muted); font-weight:600; font-size:12px; padding:10px 4px; border-radius:0; display:flex; flex-direction:column; align-items:center; gap:2px; }
+  nav button .ic { font-size:22px; }
+  nav button.sel { color:var(--gold); }
+  .badge { display:inline-block; min-width:18px; padding:0 5px; border-radius:9px; background:var(--bad); color:#fff; font-size:11px; line-height:18px; margin-left:4px; }
+  dialog { border:0; border-radius:16px; background:var(--panel); color:var(--ink); width:min(92vw, 440px); padding:16px; }
+  dialog::backdrop { background:rgba(0,0,0,.6); }
+  a { color:var(--gold); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Tr<span>a</span>ck</h1>
+  <button id="btnNotif" class="ghost small">🔔 Activer les alertes</button>
+</header>
+
+<!-- Chrono -->
+<section id="s-chrono" class="screen on">
+  <div id="banner" class="banner"></div>
+  <div class="panel">
+    <div class="status" id="statut">Aucune activité en cours</div>
+    <div class="acts">
+      <button class="act" data-t="conduite"><span class="ic">🚛</span>Conduite</button>
+      <button class="act" data-t="pause"><span class="ic">☕</span>Pause</button>
+      <button class="act" data-t="travail"><span class="ic">🔧</span>Autre travail</button>
+      <button class="act" data-t="repos"><span class="ic">🛏️</span>Repos</button>
+    </div>
+    <div class="row" style="margin-top:10px"><button id="btnStop" class="ghost small">⏹ Terminer l'activité</button></div>
+  </div>
+
+  <div class="panel">
+    <div class="hint">Avant la pause obligatoire</div>
+    <div class="big" id="avantPause">4:30</div>
+    <div class="bar" id="barPause"><i></i></div>
+    <div class="hint" id="infoPause">Pause de 45 min (ou 15 min puis 30 min) après 4 h 30 de conduite.</div>
+  </div>
+
+  <div class="panel">
+    <div class="stat"><span>Conduite aujourd'hui</span><b id="jour">0:00 / 10:00</b></div>
+    <div class="bar" id="barJour"><i></i></div>
+    <div class="stat"><span>Conduite cette semaine</span><b id="semaine">0:00 / 56:00</b></div>
+    <div class="bar" id="barSemaine"><i></i></div>
+    <div class="stat"><span>Sur 2 semaines</span><b id="deux">0:00 / 90:00</b></div>
+    <div class="stat"><span>Journées à 10 h utilisées</span><b id="prol">0 / 2</b></div>
+    <div class="stat"><span>Repos de 11 h à commencer avant</span><b id="repos">–</b></div>
+    <div class="hint" id="reposReduit"></div>
+  </div>
+
+  <div class="panel">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Aujourd'hui</h2><button id="btnEffacer" class="ghost small">Effacer l'historique</button></div>
+    <ul class="hist" id="hist"></ul>
+  </div>
+  <p class="hint">Aide-mémoire basé sur le règlement CE 561/2006. Ne remplace pas votre chronotachygraphe, qui fait foi en cas de contrôle. Les alertes fonctionnent quand l'appli est ouverte ou en arrière-plan récent ; gardez l'écran allumé sur un support pour plus de fiabilité.</p>
+</section>
+
+<!-- Papiers -->
+<section id="s-papiers" class="screen">
+  <div class="row" style="justify-content:space-between"><h2>Mes échéances</h2><button id="btnAjout">+ Ajouter</button></div>
+  <div id="docs"></div>
+  <div class="panel hint" id="docsVide">Ajoutez vos papiers (permis, visite médicale, FCO, carte conducteur, contrôle technique…) pour être prévenu avant l'échéance.</div>
+  <div class="row"><button id="btnIcs" class="ghost">📅 Ajouter les rappels à mon agenda</button></div>
+  <p class="hint">Le bouton agenda crée un fichier de rappels à ouvrir avec Google Agenda : vous serez prévenu même sans ouvrir l'appli.</p>
+</section>
+
+<!-- Conseils -->
+<section id="s-conseils" class="screen">
+  <div class="panel">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Vérification avant départ</h2><button id="btnResetCheck" class="ghost small">Recommencer</button></div>
+    <div id="checklist"></div>
+    <div class="hint" id="checkInfo"></div>
+  </div>
+  <h2>Conseils mécanique</h2>
+  <input id="recherche" type="search" placeholder="Rechercher (pneus, AdBlue, freins…)" style="margin-bottom:10px">
+  <div class="chips" id="chips"></div>
+  <div id="tips"></div>
+</section>
+
+<nav>
+  <button data-s="chrono" class="sel"><span class="ic">⏱️</span>Temps</button>
+  <button data-s="papiers"><span class="ic">📄</span><span>Papiers<span id="badge"></span></span></button>
+  <button data-s="conseils"><span class="ic">🔧</span>Conseils</button>
+</nav>
+
+<dialog id="dlgDoc">
+  <form method="dialog" id="formDoc">
+    <h2 id="dlgTitre" style="margin-top:0">Nouvelle échéance</h2>
+    <label for="docModele">Type</label>
+    <select id="docModele"></select>
+    <label for="docNom">Nom</label>
+    <input id="docNom" required>
+    <label for="docDate">Date d'échéance</label>
+    <input id="docDate" type="date" required>
+    <label for="docRappel">Me prévenir (jours avant)</label>
+    <input id="docRappel" type="number" min="1" max="365" value="30" required>
+    <div class="row" style="margin-top:14px; justify-content:space-between">
+      <button type="button" id="docSuppr" class="ghost">Supprimer</button>
+      <div class="row"><button type="button" id="docAnnuler" class="ghost">Annuler</button><button type="submit" value="ok">Enregistrer</button></div>
+    </div>
+  </form>
+</dialog>
+
+<script src="rules.js"></script>
+<script src="conseils.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
