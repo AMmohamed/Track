@@ -55,6 +55,6 @@ test('activité en cours et alertes', () => {
 test('pause en cours validée après 45 min', () => {
   const log = [{ type: 'conduite', start: t0, end: t0 + 4 * H }, { type: 'pause', start: t0 + 4 * H, end: null }];
   assert.equal(R.alertes(R.etat(log, t0 + 4 * H + 40 * MIN)).length, 0);
-  assert.equal(R.alertes(R.etat(log, t0 + 4 * H + 45 * MIN))[0].titre, 'Pause validée');
+  assert.equal(R.alertes(R.etat(log, t0 + 4 * H + 45 * MIN))[0].code, 'pauseOk');
 });
 console.log(ok + ' tests OK');

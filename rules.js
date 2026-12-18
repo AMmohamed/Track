@@ -139,19 +139,21 @@
   }
 
   // Alertes à déclencher selon l'état (chaque clé n'est notifiée qu'une fois).
+  // Alertes à déclencher selon l'état. Chaque alerte a un code (traduit par l'écran)
+  // et des paramètres ; la clé "cle" sert à ne notifier qu'une fois.
   function alertes(e) {
     const out = [];
     if (e.activite === 'conduite') {
       const r = e.restantAvantPause;
-      if (r <= 0) out.push({ cle: 'pause-0', titre: 'Pause obligatoire', texte: 'Vous avez atteint 4 h 30 de conduite. Arrêtez-vous ' + (e.pauseFractionneeEntamee ? '30 min.' : '45 min.') });
-      else if (r <= 15 * MIN) out.push({ cle: 'pause-15', titre: 'Pause dans 15 min', texte: 'Prévoyez un arrêt : il reste ' + Math.ceil(r / MIN) + ' min avant la pause obligatoire.' });
-      else if (r <= 30 * MIN) out.push({ cle: 'pause-30', titre: 'Pause dans 30 min', texte: 'Commencez à chercher une aire de repos.' });
+      if (r <= 0) out.push({ cle: 'pause-0', code: 'pause0', min: e.pauseFractionneeEntamee ? 30 : 45 });
+      else if (r <= 15 * MIN) out.push({ cle: 'pause-15', code: 'pause15', min: Math.ceil(r / MIN) });
+      else if (r <= 30 * MIN) out.push({ cle: 'pause-30', code: 'pause30', min: Math.ceil(r / MIN) });
       const j = e.restantJour;
-      if (j <= 0) out.push({ cle: 'jour-0', titre: 'Conduite journalière atteinte', texte: 'Vous avez atteint votre limite de conduite pour la journée.' });
-      else if (j <= 30 * MIN) out.push({ cle: 'jour-30', titre: 'Fin de journée proche', texte: 'Il reste ' + Math.ceil(j / MIN) + ' min de conduite aujourd\'hui.' });
+      if (j <= 0) out.push({ cle: 'jour-0', code: 'jour0' });
+      else if (j <= 30 * MIN) out.push({ cle: 'jour-30', code: 'jour30', min: Math.ceil(j / MIN) });
     }
     if (e.activite === 'pause' && e.finPause != null && e.maintenant >= e.finPause) {
-      out.push({ cle: 'pause-ok-' + e.depuis, titre: 'Pause validée', texte: 'Votre pause est suffisante, vous pouvez reprendre la route.' });
+      out.push({ cle: 'pause-ok-' + e.depuis, code: 'pauseOk' });
     }
     return out;
   }

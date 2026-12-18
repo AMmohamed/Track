@@ -1,6 +1,7 @@
 // Service worker : fonctionnement hors ligne et clic sur les notifications.
-const CACHE = 'track-v1';
-const FICHIERS = ['./', 'index.html', 'app.js', 'rules.js', 'conseils.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
+const CACHE = 'track-v2';
+const FICHIERS = ['./', 'index.html', 'app.js', 'gps.js', 'rules.js', 'lang/fr.js', 'lang/en.js', 'lang/ar.js', 'lang/ary.js', 'lang/ary-latn.js',
+  'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FICHIERS)).then(() => self.skipWaiting()));

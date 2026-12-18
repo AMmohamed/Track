@@ -48,8 +48,8 @@
   .hist { list-style:none; padding:0; margin:0; font-size:14px; }
   .hist li { display:flex; justify-content:space-between; padding:7px 0; border-bottom:1px solid rgba(255,255,255,.06); }
   /* Papiers */
-  .doc { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:12px; border-radius:12px; background:var(--bg2); margin-bottom:8px; border-left:5px solid var(--ok); }
-  .doc.warn { border-left-color:var(--warn); } .doc.bad { border-left-color:var(--bad); }
+  .doc { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:12px; border-radius:12px; background:var(--bg2); margin-bottom:8px; border-inline-start:5px solid var(--ok); }
+  .doc.warn { border-inline-start-color:var(--warn); } .doc.bad { border-inline-start-color:var(--bad); }
   .doc .nm { font-weight:600; } .doc .dt { font-size:13px; color:var(--muted); }
   .pill { font-size:12px; padding:3px 9px; border-radius:20px; background:rgba(255,255,255,.1); white-space:nowrap; }
   .doc.warn .pill { background:rgba(245,158,11,.25); } .doc.bad .pill { background:rgba(239,68,68,.3); }
@@ -72,101 +72,162 @@
   dialog { border:0; border-radius:16px; background:var(--panel); color:var(--ink); width:min(92vw, 440px); padding:16px; }
   dialog::backdrop { background:rgba(0,0,0,.6); }
   a { color:var(--gold); }
+  .lang { width:auto; padding:7px 8px; font-size:14px; border-radius:9px; background:rgba(255,255,255,.1); color:var(--ink); }
+  .lang option { color:#111; }
+  .col { display:flex; flex-direction:column; gap:8px; } .row2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:0 10px; }
+  h3 { font-size:15px; margin:14px 0 0; }
+  details.panel > summary { cursor:pointer; list-style:none; font-size:16px; } details.panel > summary::-webkit-details-marker { display:none; }
+  details.panel > summary::after { content:' ▾'; color:var(--gold); }
+  #carte { height:300px; border-radius:12px; margin-top:12px; display:none; isolation:isolate; z-index:0; }
+  nav { z-index:1100; }
+  #carte.on { display:block; }
+  [dir=rtl] body { font-family: system-ui, "Segoe UI", Tahoma, "Noto Sans Arabic", sans-serif; }
 </style>
 </head>
 <body>
 <header>
   <h1>Tr<span>a</span>ck</h1>
-  <button id="btnNotif" class="ghost small">🔔 Activer les alertes</button>
+  <div class="row">
+    <select id="langue" aria-label="Langue" class="lang"></select>
+    <button id="btnNotif" class="ghost small" data-i18n="btnNotif"></button>
+  </div>
 </header>
 
-<!-- Chrono -->
+<!-- Temps -->
 <section id="s-chrono" class="screen on">
   <div id="banner" class="banner"></div>
   <div class="panel">
-    <div class="status" id="statut">Aucune activité en cours</div>
+    <div class="status" id="statut"></div>
     <div class="acts">
-      <button class="act" data-t="conduite"><span class="ic">🚛</span>Conduite</button>
-      <button class="act" data-t="pause"><span class="ic">☕</span>Pause</button>
-      <button class="act" data-t="travail"><span class="ic">🔧</span>Autre travail</button>
-      <button class="act" data-t="repos"><span class="ic">🛏️</span>Repos</button>
+      <button class="act" data-t="conduite"><span class="ic">🚛</span><span data-i18n="conduite"></span></button>
+      <button class="act" data-t="pause"><span class="ic">☕</span><span data-i18n="pause"></span></button>
+      <button class="act" data-t="travail"><span class="ic">🔧</span><span data-i18n="travail"></span></button>
+      <button class="act" data-t="repos"><span class="ic">🛏️</span><span data-i18n="repos"></span></button>
     </div>
-    <div class="row" style="margin-top:10px"><button id="btnStop" class="ghost small">⏹ Terminer l'activité</button></div>
+    <div class="row" style="margin-top:10px"><button id="btnStop" class="ghost small" data-i18n="stop"></button></div>
   </div>
 
   <div class="panel">
-    <div class="hint">Avant la pause obligatoire</div>
-    <div class="big" id="avantPause">4:30</div>
+    <div class="hint" data-i18n="avantPause"></div>
+    <div class="big" id="avantPause" dir="ltr">4:30</div>
     <div class="bar" id="barPause"><i></i></div>
-    <div class="hint" id="infoPause">Pause de 45 min (ou 15 min puis 30 min) après 4 h 30 de conduite.</div>
+    <div class="hint" id="infoPause"></div>
   </div>
 
   <div class="panel">
-    <div class="stat"><span>Conduite aujourd'hui</span><b id="jour">0:00 / 10:00</b></div>
+    <div class="stat"><span data-i18n="conduiteJour"></span><b id="jour" dir="ltr"></b></div>
     <div class="bar" id="barJour"><i></i></div>
-    <div class="stat"><span>Conduite cette semaine</span><b id="semaine">0:00 / 56:00</b></div>
+    <div class="stat"><span data-i18n="conduiteSemaine"></span><b id="semaine" dir="ltr"></b></div>
     <div class="bar" id="barSemaine"><i></i></div>
-    <div class="stat"><span>Sur 2 semaines</span><b id="deux">0:00 / 90:00</b></div>
-    <div class="stat"><span>Journées à 10 h utilisées</span><b id="prol">0 / 2</b></div>
-    <div class="stat"><span>Repos de 11 h à commencer avant</span><b id="repos">–</b></div>
+    <div class="stat"><span data-i18n="sur2sem"></span><b id="deux" dir="ltr"></b></div>
+    <div class="stat"><span data-i18n="journees10"></span><b id="prol" dir="ltr"></b></div>
+    <div class="stat"><span data-i18n="reposAvant"></span><b id="repos">–</b></div>
     <div class="hint" id="reposReduit"></div>
   </div>
 
   <div class="panel">
-    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Aujourd'hui</h2><button id="btnEffacer" class="ghost small">Effacer l'historique</button></div>
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0" data-i18n="aujourdhui"></h2><button id="btnEffacer" class="ghost small" data-i18n="effacer"></button></div>
     <ul class="hist" id="hist"></ul>
   </div>
-  <p class="hint">Aide-mémoire basé sur le règlement CE 561/2006. Ne remplace pas votre chronotachygraphe, qui fait foi en cas de contrôle. Les alertes fonctionnent quand l'appli est ouverte ou en arrière-plan récent ; gardez l'écran allumé sur un support pour plus de fiabilité.</p>
+  <p class="hint" data-i18n="avertissement"></p>
 </section>
 
 <!-- Papiers -->
 <section id="s-papiers" class="screen">
-  <div class="row" style="justify-content:space-between"><h2>Mes échéances</h2><button id="btnAjout">+ Ajouter</button></div>
+  <div class="row" style="justify-content:space-between"><h2 data-i18n="mesEcheances"></h2><button id="btnAjout" data-i18n="ajouter"></button></div>
   <div id="docs"></div>
-  <div class="panel hint" id="docsVide">Ajoutez vos papiers (permis, visite médicale, FCO, carte conducteur, contrôle technique…) pour être prévenu avant l'échéance.</div>
-  <div class="row"><button id="btnIcs" class="ghost">📅 Ajouter les rappels à mon agenda</button></div>
-  <p class="hint">Le bouton agenda crée un fichier de rappels à ouvrir avec Google Agenda : vous serez prévenu même sans ouvrir l'appli.</p>
+  <div class="panel hint" id="docsVide" data-i18n="docsVide"></div>
+  <div class="row"><button id="btnIcs" class="ghost" data-i18n="btnIcs"></button></div>
+  <p class="hint" data-i18n="icsHint"></p>
+</section>
+
+<!-- GPS -->
+<section id="s-gps" class="screen">
+  <div class="panel">
+    <h2 style="margin-top:0" data-i18n="gpsTitre"></h2>
+    <input id="dest" type="search" autocomplete="street-address" data-i18n-ph="gpsPh">
+    <div class="col" style="margin-top:10px">
+      <button id="btnGmaps" data-i18n="ouvrirGmaps"></button>
+      <div class="row2"><button id="btnWaze" class="ghost" data-i18n="ouvrirWaze"></button><button id="btnAutre" class="ghost" data-i18n="ouvrirAutre"></button></div>
+    </div>
+    <div class="hint" id="gpsErr" style="color:#fca5a5"></div>
+    <p class="hint" data-i18n="gpsHint"></p>
+  </div>
+
+  <details class="panel" id="itiBloc">
+    <summary><b data-i18n="itiPL"></b></summary>
+    <p class="hint" data-i18n="itiHint"></p>
+    <label for="orsKey" data-i18n="cle"></label>
+    <input id="orsKey" type="password" autocomplete="off" spellcheck="false">
+    <div class="hint"><a href="https://openrouteservice.org/dev/#/signup" target="_blank" rel="noopener" data-i18n="cleAide"></a></div>
+    <h3 data-i18n="profil"></h3>
+    <div class="grid2">
+      <div><label for="pHauteur" data-i18n="hauteur"></label><input id="pHauteur" type="number" step="0.1" min="0" inputmode="decimal"></div>
+      <div><label for="pLargeur" data-i18n="largeur"></label><input id="pLargeur" type="number" step="0.1" min="0" inputmode="decimal"></div>
+      <div><label for="pLongueur" data-i18n="longueur"></label><input id="pLongueur" type="number" step="0.1" min="0" inputmode="decimal"></div>
+      <div><label for="pPoids" data-i18n="poids"></label><input id="pPoids" type="number" step="0.5" min="0" inputmode="decimal"></div>
+      <div><label for="pEssieu" data-i18n="essieu"></label><input id="pEssieu" type="number" step="0.5" min="0" inputmode="decimal"></div>
+      <div><label class="check" style="border:0;margin-top:22px"><input id="pAdr" type="checkbox"><span data-i18n="adr"></span></label></div>
+    </div>
+    <button id="btnCalcul" style="width:100%;margin-top:12px" data-i18n="calculer"></button>
+    <div class="hint" id="itiEtat" style="margin-top:8px"></div>
+    <div id="carte"></div>
+    <div id="itiRes" style="display:none">
+      <div class="stat"><span id="itiVers"></span><b id="itiResume"></b></div>
+      <button id="btnItiGmaps" style="width:100%;margin-top:10px" data-i18n="ouvrirItiGmaps"></button>
+      <p class="hint" data-i18n="itiGmapsHint"></p>
+    </div>
+  </details>
 </section>
 
 <!-- Conseils -->
 <section id="s-conseils" class="screen">
   <div class="panel">
-    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Vérification avant départ</h2><button id="btnResetCheck" class="ghost small">Recommencer</button></div>
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0" data-i18n="verifDepart"></h2><button id="btnResetCheck" class="ghost small" data-i18n="recommencer"></button></div>
     <div id="checklist"></div>
     <div class="hint" id="checkInfo"></div>
   </div>
-  <h2>Conseils mécanique</h2>
-  <input id="recherche" type="search" placeholder="Rechercher (pneus, AdBlue, freins…)" style="margin-bottom:10px">
+  <h2 data-i18n="conseilsMeca"></h2>
+  <input id="recherche" type="search" data-i18n-ph="recherche" style="margin-bottom:10px">
   <div class="chips" id="chips"></div>
   <div id="tips"></div>
 </section>
 
 <nav>
-  <button data-s="chrono" class="sel"><span class="ic">⏱️</span>Temps</button>
-  <button data-s="papiers"><span class="ic">📄</span><span>Papiers<span id="badge"></span></span></button>
-  <button data-s="conseils"><span class="ic">🔧</span>Conseils</button>
+  <button data-s="chrono" class="sel"><span class="ic">⏱️</span><span data-i18n="navTemps"></span></button>
+  <button data-s="papiers"><span class="ic">📄</span><span><span data-i18n="navPapiers"></span><span id="badge"></span></span></button>
+  <button data-s="gps"><span class="ic">🧭</span><span data-i18n="navGps"></span></button>
+  <button data-s="conseils"><span class="ic">🔧</span><span data-i18n="navConseils"></span></button>
 </nav>
 
 <dialog id="dlgDoc">
   <form method="dialog" id="formDoc">
-    <h2 id="dlgTitre" style="margin-top:0">Nouvelle échéance</h2>
-    <label for="docModele">Type</label>
+    <h2 id="dlgTitre" style="margin-top:0"></h2>
+    <label for="docModele" data-i18n="type"></label>
     <select id="docModele"></select>
-    <label for="docNom">Nom</label>
+    <label for="docNom" data-i18n="nom"></label>
     <input id="docNom" required>
-    <label for="docDate">Date d'échéance</label>
+    <label for="docDate" data-i18n="dateEch"></label>
     <input id="docDate" type="date" required>
-    <label for="docRappel">Me prévenir (jours avant)</label>
+    <label for="docRappel" data-i18n="rappelJours"></label>
     <input id="docRappel" type="number" min="1" max="365" value="30" required>
     <div class="row" style="margin-top:14px; justify-content:space-between">
-      <button type="button" id="docSuppr" class="ghost">Supprimer</button>
-      <div class="row"><button type="button" id="docAnnuler" class="ghost">Annuler</button><button type="submit" value="ok">Enregistrer</button></div>
+      <button type="button" id="docSuppr" class="ghost" data-i18n="supprimer"></button>
+      <div class="row"><button type="button" id="docAnnuler" class="ghost" data-i18n="annuler"></button><button type="submit" value="ok" data-i18n="enregistrer"></button></div>
     </div>
   </form>
 </dialog>
 
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="lang/fr.js"></script>
+<script src="lang/en.js"></script>
+<script src="lang/ar.js"></script>
+<script src="lang/ary.js"></script>
+<script src="lang/ary-latn.js"></script>
 <script src="rules.js"></script>
-<script src="conseils.js"></script>
 <script src="app.js"></script>
+<script src="gps.js"></script>
 </body>
 </html>

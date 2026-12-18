@@ -1,15 +1,15 @@
-// Écrans, stockage local et alertes.
+// Écrans, langues, stockage local et alertes.
 (function () {
   const $ = s => document.querySelector(s);
   const $$ = s => [...document.querySelectorAll(s)];
   const { H, MIN, LIMITES } = Rules;
-  const NOMS = { conduite: 'Conduite', pause: 'Pause', travail: 'Autre travail', repos: 'Repos' };
 
   // ---------- Stockage ----------
   const store = {
     get: (k, d) => { try { const v = localStorage.getItem('track.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set: (k, v) => localStorage.setItem('track.' + k, JSON.stringify(v)),
   };
+  window.TrackStore = store;
   let log = store.get('log', []);
   let docs = store.get('docs', []);
   let notifiees = store.get('notifiees', {});
@@ -22,27 +22,69 @@
     for (const k in notifiees) if (notifiees[k] < Date.now() - 30 * 24 * H) delete notifiees[k];
   }
 
+  // ---------- Langues ----------
+  function langueParDefaut() {
+    const n = (navigator.language || 'fr').toLowerCase();
+    if (n.startsWith('ar')) return 'ar';
+    if (n.startsWith('en')) return 'en';
+    return 'fr';
+  }
+  let lang = store.get('langue', null);
+  if (!LANGS[lang]) lang = langueParDefaut();
+  const L = () => LANGS[lang];
+  // Texte traduit avec remplacement des {paramètres}.
+  const t = (k, p) => {
+    let s = L().ui[k] ?? LANGS.fr.ui[k] ?? k;
+    if (p) for (const x in p) s = s.split('{' + x + '}').join(p[x]);
+    return s;
+  };
+  window.T = t;
+  window.langue = () => L();
+
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  const sel = $('#langue');
+  sel.innerHTML = Object.entries(LANGS).map(([k, v]) => `<option value="${k}">${esc(v.nom)}</option>`).join('');
+  sel.addEventListener('change', () => { lang = sel.value; store.set('langue', lang); appliquerLangue(); });
+
+  function appliquerLangue() {
+    document.documentElement.lang = lang === 'ary-latn' ? 'ary-Latn' : lang;
+    document.documentElement.dir = L().dir;
+    sel.value = lang;
+    sel.setAttribute('aria-label', t('langue'));
+    $$('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+    $$('[data-i18n-ph]').forEach(el => { el.placeholder = t(el.dataset.i18nPh); });
+    const m = $('#docModele');
+    m.innerHTML = `<option value="">${esc(t('autre'))}</option>` + L().modeles.map((x, i) => `<option value="${i}">${esc(x.nom)}</option>`).join('');
+    cat = null;
+    construireChips();
+    majBoutonNotif(); majChrono(); majDocs(); majConseils(); majChecklist();
+    document.dispatchEvent(new Event('langue'));
+  }
+
   // ---------- Formats ----------
   const hm = ms => { const m = Math.max(0, Math.round(ms / MIN)); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
-  const heure = ts => new Date(ts).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-  const jourHeure = ts => new Date(ts).toLocaleString('fr-FR', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+  window.hm = hm;
+  const heure = ts => new Date(ts).toLocaleTimeString(L().locale, { hour: '2-digit', minute: '2-digit' });
+  const jourHeure = ts => new Date(ts).toLocaleString(L().locale, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
   const aujourdhui = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
-  const dateFr = s => new Date(s + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+  const dateFr = s => new Date(s + 'T12:00:00').toLocaleDateString(L().locale, { day: 'numeric', month: 'long', year: 'numeric' });
 
   // ---------- Navigation ----------
   $$('nav button').forEach(b => b.addEventListener('click', () => {
     $$('nav button').forEach(x => x.classList.toggle('sel', x === b));
     $$('.screen').forEach(s => s.classList.toggle('on', s.id === 's-' + b.dataset.s));
     window.scrollTo(0, 0);
+    document.dispatchEvent(new CustomEvent('ecran', { detail: b.dataset.s }));
   }));
 
   // ---------- Notifications ----------
   async function notifier(titre, texte, tag) {
-    if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 300]);
+    if (navigator.vibrate && navigator.userActivation?.hasBeenActive) navigator.vibrate([300, 150, 300, 150, 300]);
     if (!('Notification' in window) || Notification.permission !== 'granted') return false;
     try {
-      const reg = await navigator.serviceWorker?.ready;
-      if (reg) { await reg.showNotification(titre, { body: texte, tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', vibrate: [300, 150, 300], renotify: true }); return true; }
+      const reg = await navigator.serviceWorker?.getRegistration();
+      if (reg) { await reg.showNotification(titre, { body: texte, tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', vibrate: [300, 150, 300], renotify: true, dir: L().dir === 'rtl' ? 'rtl' : 'auto', lang }); return true; }
       new Notification(titre, { body: texte, tag });
       return true;
     } catch (e) { return false; }
@@ -51,16 +93,16 @@
     const b = $('#btnNotif');
     if (!('Notification' in window)) { b.style.display = 'none'; return; }
     b.style.display = Notification.permission === 'granted' ? 'none' : '';
-    b.textContent = Notification.permission === 'denied' ? '🔕 Alertes bloquées' : '🔔 Activer les alertes';
+    b.textContent = Notification.permission === 'denied' ? t('notifBloquees') : t('btnNotif');
   }
   $('#btnNotif').addEventListener('click', async () => {
-    if (Notification.permission === 'denied') { alert('Les alertes sont bloquées. Autorisez les notifications pour ce site dans les réglages de Chrome.'); return; }
+    if (Notification.permission === 'denied') { alert(t('notifBloqueesMsg')); return; }
     await Notification.requestPermission();
     majBoutonNotif();
-    if (Notification.permission === 'granted') notifier('Alertes activées', 'Vous serez prévenu avant chaque pause obligatoire.', 'test');
+    if (Notification.permission === 'granted') notifier(t('notifOkT'), t('notifOkX'), 'test');
   });
 
-  // ---------- Chrono ----------
+  // ---------- Temps ----------
   function changerActivite(type) {
     const now = Date.now();
     const enCours = log.find(a => a.end == null);
@@ -74,12 +116,12 @@
   $$('.act').forEach(b => b.addEventListener('click', () => changerActivite(b.dataset.t)));
   $('#btnStop').addEventListener('click', () => changerActivite(null));
   $('#btnEffacer').addEventListener('click', () => {
-    if (confirm('Effacer tout l\'historique des temps ?')) { log = []; notifiees = {}; sauver(); majChrono(); }
+    if (confirm(t('effacerConfirm'))) { log = []; notifiees = {}; sauver(); majChrono(); }
   });
 
-  function barre(el, ratio, seuils) {
+  function barre(el, ratio, seuil) {
     el.querySelector('i').style.width = Math.min(100, ratio * 100) + '%';
-    el.classList.toggle('warn', ratio >= seuils[0] && ratio < 1);
+    el.classList.toggle('warn', ratio >= seuil && ratio < 1);
     el.classList.toggle('bad', ratio >= 1);
   }
 
@@ -89,45 +131,45 @@
 
     $$('.act').forEach(b => b.classList.toggle('sel', b.dataset.t === e.activite));
     $('#btnStop').disabled = !e.activite;
-    $('#statut').innerHTML = e.activite ? `<b>${NOMS[e.activite]}</b> depuis ${heure(e.depuis)} (${hm(now - e.depuis)})` : 'Aucune activité en cours. Choisissez ce que vous faites :';
+    $('#statut').innerHTML = e.activite ? `<b>${esc(t(e.activite))}</b> ${esc(t('statutDepuis', { h: heure(e.depuis), d: hm(now - e.depuis) }))}` : esc(t('statutVide'));
 
     $('#avantPause').textContent = hm(e.restantAvantPause);
-    barre($('#barPause'), e.conduiteContinue / LIMITES.conduiteContinue, [0.85]);
-    let info = `Conduite continue : ${hm(e.conduiteContinue)}. `;
-    if (e.finPause) info += now >= e.finPause ? 'Pause validée, vous pouvez repartir.' : `Pause valable à ${heure(e.finPause)}.`;
-    else info += e.pauseFractionneeEntamee ? 'Pause de 15 min faite : il reste 30 min à prendre.' : 'Pause de 45 min (ou 15 min puis 30 min).';
+    barre($('#barPause'), e.conduiteContinue / LIMITES.conduiteContinue, 0.85);
+    let info = t('conduiteContinue', { d: hm(e.conduiteContinue) }) + ' ';
+    if (e.finPause) info += now >= e.finPause ? t('pauseValidee') : t('pauseValableA', { h: heure(e.finPause) });
+    else info += e.pauseFractionneeEntamee ? t('pauseReste30') : t('pauseRegle');
     $('#infoPause').textContent = info;
 
     $('#jour').textContent = `${hm(e.conduiteJour)} / ${hm(e.limiteJour)}`;
-    barre($('#barJour'), e.conduiteJour / e.limiteJour, [0.9]);
+    barre($('#barJour'), e.conduiteJour / e.limiteJour, 0.9);
     $('#semaine').textContent = `${hm(e.semaine)} / 56:00`;
-    barre($('#barSemaine'), e.semaine / LIMITES.conduiteSemaine, [0.9]);
+    barre($('#barSemaine'), e.semaine / LIMITES.conduiteSemaine, 0.9);
     $('#deux').textContent = `${hm(e.deuxSemaines)} / 90:00`;
     $('#prol').textContent = `${e.prolongationsUtilisees} / 2`;
     $('#repos').textContent = e.reposAvant ? jourHeure(e.reposAvant) : '–';
-    $('#reposReduit').textContent = e.reposReduitAvant ? `Repos réduit de 9 h (3 fois max. par semaine) : avant ${jourHeure(e.reposReduitAvant)}.` : '';
+    $('#reposReduit').textContent = e.reposReduitAvant ? t('reposReduit', { h: jourHeure(e.reposReduitAvant) }) : '';
 
     // Bandeau
     const bn = $('#banner');
     let cls = '', txt = '';
-    if (e.activite === 'conduite' && e.restantAvantPause <= 0) { cls = 'bad'; txt = '⛔ Pause obligatoire maintenant'; }
-    else if (e.activite === 'conduite' && e.restantJour <= 0) { cls = 'bad'; txt = '⛔ Limite de conduite journalière atteinte'; }
-    else if (e.activite === 'conduite' && e.restantAvantPause <= 30 * MIN) { cls = 'warn'; txt = `⚠️ Pause dans ${hm(e.restantAvantPause)}`; }
-    else if (e.finPause && now >= e.finPause) { cls = 'ok'; txt = '✅ Pause validée'; }
+    if (e.activite === 'conduite' && e.restantAvantPause <= 0) { cls = 'bad'; txt = t('bPause0'); }
+    else if (e.activite === 'conduite' && e.restantJour <= 0) { cls = 'bad'; txt = t('bJour0'); }
+    else if (e.activite === 'conduite' && e.restantAvantPause <= 30 * MIN) { cls = 'warn'; txt = t('bPauseDans', { d: hm(e.restantAvantPause) }); }
+    else if (e.finPause && now >= e.finPause) { cls = 'ok'; txt = t('bPauseOk'); }
     bn.className = 'banner' + (cls ? ' on ' + cls : '');
     bn.textContent = txt;
 
     // Historique de la journée
     const debut = Math.min(e.debutJournee || now, new Date().setHours(0, 0, 0, 0));
     const items = log.filter(a => (a.end == null || a.end > debut)).slice(-30).reverse();
-    $('#hist').innerHTML = items.length ? items.map(a => `<li><span>${NOMS[a.type]}</span><span>${heure(a.start)} – ${a.end ? heure(a.end) : 'en cours'} · <b>${hm((a.end || now) - a.start)}</b></span></li>`).join('') : '<li class="hint">Rien pour l\'instant.</li>';
+    $('#hist').innerHTML = items.length ? items.map(a => `<li><span>${esc(t(a.type))}</span><span dir="ltr">${heure(a.start)} – ${a.end ? heure(a.end) : esc(t('enCours'))} · <b>${hm((a.end || now) - a.start)}</b></span></li>`).join('') : `<li class="hint">${esc(t('rien'))}</li>`;
 
     // Alertes
     for (const a of Rules.alertes(e)) {
       const cle = a.cle.startsWith('pause-ok') ? a.cle : a.cle + '-' + (e.debutJournee || 0) + '-' + Math.floor((now - e.conduiteContinue) / MIN);
       if (notifiees[cle]) continue;
       notifiees[cle] = now; sauver();
-      notifier(a.titre, a.texte, a.cle);
+      notifier(t('a_' + a.code + '_t', a), t('a_' + a.code + '_x', a), a.cle);
     }
   }
 
@@ -135,10 +177,10 @@
   const joursAvant = d => Math.ceil((new Date(d.date + 'T00:00:00') - new Date().setHours(0, 0, 0, 0)) / (24 * H));
   function etatDoc(d) {
     const j = joursAvant(d);
-    if (j < 0) return { cls: 'bad', txt: `Expiré depuis ${-j} j` };
-    if (j === 0) return { cls: 'bad', txt: 'Expire aujourd\'hui' };
-    if (j <= d.rappel) return { cls: 'warn', txt: `Dans ${j} j` };
-    return { cls: '', txt: j > 60 ? `Dans ${Math.round(j / 30)} mois` : `Dans ${j} j` };
+    if (j < 0) return { cls: 'bad', txt: t('expireDepuis', { n: -j }) };
+    if (j === 0) return { cls: 'bad', txt: t('expireAuj') };
+    if (j <= d.rappel) return { cls: 'warn', txt: t('dansJ', { n: j }) };
+    return { cls: '', txt: j > 60 ? t('dansMois', { n: Math.round(j / 30) }) : t('dansJ', { n: j }) };
   }
   function majDocs() {
     docs.sort((a, b) => a.date.localeCompare(b.date));
@@ -169,22 +211,22 @@
       const cle = 'doc-' + d.nom + '-' + d.date + '-' + auj;
       if (notifiees[cle]) continue;
       notifiees[cle] = Date.now(); sauver();
-      notifier(d.nom, `${s.txt} (${dateFr(d.date)}). Pensez à le renouveler.`, 'doc-' + d.nom);
+      notifier(d.nom, t('docNotif', { etat: s.txt, date: dateFr(d.date) }), 'doc-' + d.nom);
     }
   }
 
-  const sel = $('#docModele');
-  sel.innerHTML = '<option value="">Autre (saisie libre)</option>' + MODELES_PAPIERS.map((m, i) => `<option value="${i}">${m.nom}</option>`).join('');
-  sel.addEventListener('change', () => {
-    const m = MODELES_PAPIERS[sel.value];
+  const selModele = $('#docModele');
+  selModele.addEventListener('change', () => {
+    const m = L().modeles[selModele.value];
     if (m) { $('#docNom').value = m.nom; $('#docRappel').value = m.rappel; }
   });
   let edition = -1;
   function ouvrirDoc(i) {
     edition = i;
     const d = docs[i] || { nom: '', date: '', rappel: 30 };
-    $('#dlgTitre').textContent = i < 0 ? 'Nouvelle échéance' : 'Modifier l\'échéance';
-    sel.value = ''; sel.style.display = i < 0 ? '' : 'none';
+    $('#dlgTitre').textContent = i < 0 ? t('nouvelle') : t('modifier');
+    selModele.value = '';
+    selModele.style.display = i < 0 ? '' : 'none';
     $('label[for=docModele]').style.display = i < 0 ? '' : 'none';
     $('#docNom').value = d.nom; $('#docDate').value = d.date; $('#docRappel').value = d.rappel;
     $('#docSuppr').style.visibility = i < 0 ? 'hidden' : 'visible';
@@ -193,7 +235,7 @@
   $('#btnAjout').addEventListener('click', () => ouvrirDoc(-1));
   $('#docAnnuler').addEventListener('click', () => $('#dlgDoc').close());
   $('#docSuppr').addEventListener('click', () => {
-    if (edition >= 0 && confirm('Supprimer cette échéance ?')) { docs.splice(edition, 1); sauver(); majDocs(); }
+    if (edition >= 0 && confirm(t('supprConfirm'))) { docs.splice(edition, 1); sauver(); majDocs(); }
     $('#dlgDoc').close();
   });
   $('#formDoc').addEventListener('submit', () => {
@@ -205,16 +247,17 @@
 
   // Export agenda (.ics) : un événement à l'échéance avec une alarme X jours avant.
   $('#btnIcs').addEventListener('click', () => {
-    const esc = s => s.replace(/[\\;,]/g, m => '\\' + m).replace(/\n/g, '\\n');
+    const e = s => s.replace(/[\\;,]/g, m => '\\' + m).replace(/\n/g, '\\n');
     const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
     const ev = docs.map((d, i) => {
       const jour = d.date.replace(/-/g, '');
       const fin = new Date(d.date + 'T12:00:00'); fin.setDate(fin.getDate() + 1);
+      const finJour = fin.getFullYear() + String(fin.getMonth() + 1).padStart(2, '0') + String(fin.getDate()).padStart(2, '0');
       return ['BEGIN:VEVENT', `UID:track-${jour}-${i}-${encodeURIComponent(d.nom).slice(0, 40)}@track`, `DTSTAMP:${stamp}`,
-        `DTSTART;VALUE=DATE:${jour}`, `DTEND;VALUE=DATE:${fin.toISOString().slice(0, 10).replace(/-/g, '')}`,
-        `SUMMARY:${esc('Échéance : ' + d.nom)}`,
-        'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(d.nom + ' expire bientôt')}`, `TRIGGER:-P${d.rappel}D`, 'END:VALARM',
-        'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(d.nom + ' expire aujourd\'hui')}`, 'TRIGGER:-PT0M', 'END:VALARM',
+        `DTSTART;VALUE=DATE:${jour}`, `DTEND;VALUE=DATE:${finJour}`,
+        `SUMMARY:${e(t('icsTitre', { nom: d.nom }))}`,
+        'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${e(t('icsBientot', { nom: d.nom }))}`, `TRIGGER:-P${d.rappel}D`, 'END:VALARM',
+        'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${e(t('icsAuj', { nom: d.nom }))}`, 'TRIGGER:-PT0M', 'END:VALARM',
         'END:VEVENT'].join('\r\n');
     });
     const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Track//Chauffeurs PL//FR', 'CALSCALE:GREGORIAN', ...ev, 'END:VCALENDAR'].join('\r\n');
@@ -224,25 +267,28 @@
   });
 
   // ---------- Conseils ----------
-  let cat = 'Tous';
-  const cats = ['Tous', ...new Set(CONSEILS.map(c => c.cat))];
-  $('#chips').innerHTML = cats.map(c => `<button data-c="${c}">${c}</button>`).join('');
-  $$('#chips button').forEach(b => b.addEventListener('click', () => { cat = b.dataset.c; majConseils(); }));
-  $('#recherche').addEventListener('input', majConseils);
+  let cat = null; // null = tous
+  function construireChips() {
+    const cats = [...new Set(L().conseils.map(c => c.cat))];
+    $('#chips').innerHTML = `<button data-c="">${esc(t('tous'))}</button>` + cats.map(c => `<button data-c="${esc(c)}">${esc(c)}</button>`).join('');
+    $$('#chips button').forEach(b => b.addEventListener('click', () => { cat = b.dataset.c || null; majConseils(); }));
+  }
+  $('#recherche').addEventListener('input', () => majConseils());
   function majConseils() {
     const norm = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const q = norm($('#recherche').value.trim());
-    $$('#chips button').forEach(b => b.classList.toggle('sel', b.dataset.c === cat));
-    const liste = CONSEILS.filter(c => (cat === 'Tous' || c.cat === cat) && (!q || norm(c.titre + ' ' + c.texte + ' ' + c.cat).includes(q)));
-    $('#tips').innerHTML = liste.length ? liste.map(c => `<details class="tip"><summary><small>${c.cat}</small>${c.titre}</summary><p>${c.texte}</p></details>`).join('') : '<p class="hint">Aucun conseil trouvé.</p>';
+    $$('#chips button').forEach(b => b.classList.toggle('sel', (b.dataset.c || null) === cat));
+    const liste = L().conseils.filter(c => (!cat || c.cat === cat) && (!q || norm(c.titre + ' ' + c.texte + ' ' + c.cat).includes(q)));
+    $('#tips').innerHTML = liste.length ? liste.map(c => `<details class="tip"><summary><small>${esc(c.cat)}</small>${esc(c.titre)}</summary><p>${esc(c.texte)}</p></details>`).join('') : `<p class="hint">${esc(t('aucunConseil'))}</p>`;
   }
 
   function majChecklist() {
+    const liste = L().checklist;
     const auj = aujourdhui();
     let fait = store.get('check', {});
     if (fait.jour !== auj) fait = { jour: auj, ok: [] };
-    $('#checklist').innerHTML = CHECKLIST.map((t, i) => `<label class="check"><input type="checkbox" data-i="${i}" ${fait.ok.includes(i) ? 'checked' : ''}><span>${t}</span></label>`).join('');
-    const info = () => { $('#checkInfo').textContent = fait.ok.length === CHECKLIST.length ? '✅ Tout est vérifié pour aujourd\'hui. Bonne route !' : `${fait.ok.length} / ${CHECKLIST.length} points vérifiés aujourd'hui.`; };
+    $('#checklist').innerHTML = liste.map((x, i) => `<label class="check"><input type="checkbox" data-i="${i}" ${fait.ok.includes(i) ? 'checked' : ''}><span>${esc(x)}</span></label>`).join('');
+    const info = () => { $('#checkInfo').textContent = fait.ok.length === liste.length ? t('checkOk') : t('checkN', { n: fait.ok.length, t: liste.length }); };
     $$('#checklist input').forEach(c => c.addEventListener('change', () => {
       const i = +c.dataset.i;
       fait.ok = c.checked ? [...new Set([...fait.ok, i])] : fait.ok.filter(x => x !== i);
@@ -255,7 +301,8 @@
   // ---------- Démarrage ----------
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   purger(); sauver();
-  majBoutonNotif(); majChrono(); majDocs(); majConseils(); majChecklist(); verifierDocs();
+  appliquerLangue();
+  verifierDocs();
   setInterval(majChrono, 15 * 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { majChrono(); majDocs(); verifierDocs(); } });
 
