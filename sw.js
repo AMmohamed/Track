@@ -1,5 +1,5 @@
 // Service worker : fonctionnement hors ligne et clic sur les notifications.
-const CACHE = 'track-v2';
+const CACHE = 'track-v3';
 const FICHIERS = ['./', 'index.html', 'app.js', 'gps.js', 'rules.js', 'lang/fr.js', 'lang/en.js', 'lang/ar.js', 'lang/ary.js', 'lang/ary-latn.js',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 

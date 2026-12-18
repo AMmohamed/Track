@@ -20,5 +20,8 @@ Servir le dossier (`python3 -m http.server`) puis ouvrir http://localhost:8000. 
 ## Publier avec GitHub Pages
 Mettre ces fichiers dans un dépôt public, puis Settings › Pages › Deploy from branch › `main` / racine. Sur Android, ouvrir l'adresse dans Chrome puis « Ajouter à l'écran d'accueil ».
 
+## Appli Android (Google Play)
+Le dossier `android/` emballe le site en appli Android (Trusted Web Activity) avec un module d'alarmes : dans l'appli, les rappels de pause et d'échéances sonnent même appli fermée. Voir `android/README.md`. Politique de confidentialité : `confidentialite.html`.
+
 ## Limites connues
-Sans serveur, une page web ne peut pas réveiller le téléphone de façon fiable : les alertes de pause marchent appli ouverte (l'écran reste allumé pendant la conduite) ou en arrière-plan récent. Une vraie appli Android (Play Store) lèverait cette limite.
+Dans le navigateur (sans l'appli du Play Store), une page web ne peut pas réveiller le téléphone de façon fiable : les alertes de pause marchent appli ouverte (l'écran reste allumé pendant la conduite) ou en arrière-plan récent.

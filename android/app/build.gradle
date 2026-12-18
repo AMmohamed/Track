@@ -1,0 +1,60 @@
+plugins { id 'com.android.application' }
+
+// Adresse du site affiché par l'appli (TWA).
+def hote = 'ammohamed.github.io'
+def chemin = '/Track/'
+
+// La signature lit keystore.properties (jamais versionné, voir .gitignore).
+def ksFichier = rootProject.file('keystore.properties')
+def ks = new Properties()
+if (ksFichier.exists()) ksFichier.withInputStream { ks.load(it) }
+
+android {
+    namespace 'io.github.ammohamed.track'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'io.github.ammohamed.track'
+        minSdk 24
+        targetSdk 36
+        versionCode 1
+        versionName '1.0.0'
+
+        manifestPlaceholders = [
+            hostName: hote,
+            launchUrl: "https://${hote}${chemin}?source=twa",
+            pathPrefix: chemin
+        ]
+        resValue 'string', 'launchUrl', "https://${hote}${chemin}?source=twa"
+        resValue 'string', 'hostName', hote
+    }
+
+    signingConfigs {
+        release {
+            if (ksFichier.exists()) {
+                storeFile rootProject.file(ks['storeFile'])
+                storePassword ks['storePassword']
+                keyAlias ks['keyAlias']
+                keyPassword ks['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (ksFichier.exists()) signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    buildFeatures { resValues true }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0'
+}

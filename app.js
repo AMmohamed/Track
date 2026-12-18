@@ -45,7 +45,7 @@
 
   const sel = $('#langue');
   sel.innerHTML = Object.entries(LANGS).map(([k, v]) => `<option value="${k}">${esc(v.nom)}</option>`).join('');
-  sel.addEventListener('change', () => { lang = sel.value; store.set('langue', lang); appliquerLangue(); });
+  sel.addEventListener('change', () => { lang = sel.value; store.set('langue', lang); appliquerLangue(); confierTout(); });
 
   function appliquerLangue() {
     document.documentElement.lang = lang === 'ary-latn' ? 'ary-Latn' : lang;
@@ -78,6 +78,55 @@
     document.dispatchEvent(new CustomEvent('ecran', { detail: b.dataset.s }));
   }));
 
+  // ---------- Appli Android : rappels confiés au téléphone ----------
+  // Dans l'appli du Play Store, le site confie ses rappels à un petit module
+  // Android (trackalarm://) pour qu'ils sonnent même quand l'appli est fermée.
+  // Android n'accepte ce passage qu'après un appui : on l'envoie donc à chaque bouton.
+  // Retenu pour la session seulement : Chrome partage le stockage du site avec l'appli,
+  // et ce lien ne doit pas partir depuis le navigateur si l'appli a été désinstallée.
+  try {
+    if (new URLSearchParams(location.search).get('source') === 'twa' || document.referrer.startsWith('android-app://io.github.ammohamed.track'))
+      sessionStorage.setItem('track.twa', '1');
+  } catch (e) { /* stockage indisponible */ }
+  const enAppli = () => { try { return sessionStorage.getItem('track.twa') === '1'; } catch (e) { return false; } };
+  const natif = store.get('natif', {}); // groupes de rappels déjà confiés à l'appli
+  function alarmesTemps() {
+    const now = Date.now(), e = Rules.etat(log, now), out = [];
+    const add = (at, code, p) => { if (at > now + 30 * 1000) out.push({ a: Math.round(at), t: t('a_' + code + '_t', p), x: t('a_' + code + '_x', p) }); };
+    if (e.activite === 'conduite') {
+      const r = e.restantAvantPause, j = e.restantJour;
+      add(now + r - 30 * MIN, 'pause30', { min: 30 });
+      add(now + r - 15 * MIN, 'pause15', { min: 15 });
+      add(now + r, 'pause0', { min: e.pauseFractionneeEntamee ? 30 : 45 });
+      add(now + j - 30 * MIN, 'jour30', { min: 30 });
+      add(now + j, 'jour0', {});
+    }
+    if (e.activite === 'pause' && e.finPause) add(e.finPause, 'pauseOk', {});
+    return out;
+  }
+  function alarmesDocs() {
+    const now = Date.now(), out = [];
+    for (const d of docs) {
+      const ech = new Date(d.date + 'T09:00:00'), avant = new Date(ech);
+      avant.setDate(avant.getDate() - d.rappel);
+      const x = etat => t('docNotif', { etat, date: dateFr(d.date) });
+      if (+avant > now) out.push({ a: +avant, t: d.nom, x: x(t('dansJ', { n: d.rappel })) });
+      if (+ech > now) out.push({ a: +ech, t: d.nom, x: x(t('expireAuj')) });
+    }
+    return out.sort((p, q) => p.a - q.a).slice(0, 60);
+  }
+  function confierAlarmes(groupes) {
+    if (!enAppli()) return;
+    const octets = new TextEncoder().encode(JSON.stringify(groupes));
+    let bin = '';
+    for (const o of octets) bin += String.fromCharCode(o);
+    const d = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    for (const g in groupes) natif[g] = true;
+    store.set('natif', natif);
+    location.href = 'intent://set?d=' + d + '#Intent;scheme=trackalarm;package=io.github.ammohamed.track;end';
+  }
+  const confierTout = () => confierAlarmes({ temps: alarmesTemps(), docs: alarmesDocs() });
+
   // ---------- Notifications ----------
   async function notifier(titre, texte, tag) {
     if (navigator.vibrate && navigator.userActivation?.hasBeenActive) navigator.vibrate([300, 150, 300, 150, 300]);
@@ -99,6 +148,7 @@
     if (Notification.permission === 'denied') { alert(t('notifBloqueesMsg')); return; }
     await Notification.requestPermission();
     majBoutonNotif();
+    confierTout();
     if (Notification.permission === 'granted') notifier(t('notifOkT'), t('notifOkX'), 'test');
   });
 
@@ -112,11 +162,12 @@
     }
     if (type) log.push({ type, start: now, end: null });
     purger(); sauver(); majChrono();
+    confierAlarmes({ temps: alarmesTemps() });
   }
   $$('.act').forEach(b => b.addEventListener('click', () => changerActivite(b.dataset.t)));
   $('#btnStop').addEventListener('click', () => changerActivite(null));
   $('#btnEffacer').addEventListener('click', () => {
-    if (confirm(t('effacerConfirm'))) { log = []; notifiees = {}; sauver(); majChrono(); }
+    if (confirm(t('effacerConfirm'))) { log = []; notifiees = {}; sauver(); majChrono(); confierAlarmes({ temps: [] }); }
   });
 
   function barre(el, ratio, seuil) {
@@ -169,7 +220,7 @@
       const cle = a.cle.startsWith('pause-ok') ? a.cle : a.cle + '-' + (e.debutJournee || 0) + '-' + Math.floor((now - e.conduiteContinue) / MIN);
       if (notifiees[cle]) continue;
       notifiees[cle] = now; sauver();
-      notifier(t('a_' + a.code + '_t', a), t('a_' + a.code + '_x', a), a.cle);
+      if (!(enAppli() && natif.temps)) notifier(t('a_' + a.code + '_t', a), t('a_' + a.code + '_x', a), a.cle);
     }
   }
 
@@ -211,7 +262,7 @@
       const cle = 'doc-' + d.nom + '-' + d.date + '-' + auj;
       if (notifiees[cle]) continue;
       notifiees[cle] = Date.now(); sauver();
-      notifier(d.nom, t('docNotif', { etat: s.txt, date: dateFr(d.date) }), 'doc-' + d.nom);
+      if (!(enAppli() && natif.docs)) notifier(d.nom, t('docNotif', { etat: s.txt, date: dateFr(d.date) }), 'doc-' + d.nom);
     }
   }
 
@@ -235,7 +286,7 @@
   $('#btnAjout').addEventListener('click', () => ouvrirDoc(-1));
   $('#docAnnuler').addEventListener('click', () => $('#dlgDoc').close());
   $('#docSuppr').addEventListener('click', () => {
-    if (edition >= 0 && confirm(t('supprConfirm'))) { docs.splice(edition, 1); sauver(); majDocs(); }
+    if (edition >= 0 && confirm(t('supprConfirm'))) { docs.splice(edition, 1); sauver(); majDocs(); confierAlarmes({ docs: alarmesDocs() }); }
     $('#dlgDoc').close();
   });
   $('#formDoc').addEventListener('submit', () => {
@@ -243,6 +294,7 @@
     if (!d.nom || !d.date) return;
     if (edition >= 0) docs[edition] = d; else docs.push(d);
     sauver(); majDocs(); verifierDocs();
+    confierAlarmes({ docs: alarmesDocs() });
   });
 
   // Export agenda (.ics) : un événement à l'échéance avec une alarme X jours avant.
